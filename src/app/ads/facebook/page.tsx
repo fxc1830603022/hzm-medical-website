@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AdsLandingPageView } from "@/components/AdsLandingPageView";
+import { FacebookLocalizedLanding } from "@/components/FacebookLocalizedLanding";
 import { FacebookAdsPixel } from "@/components/FacebookAdsPixel";
 import { StructuredData } from "@/components/StructuredData";
 import { getGalleryItems, getSiteSettings } from "@/lib/sanity";
@@ -22,29 +22,23 @@ const pageSeo = {
   image: "/images/facebook-ads-hero-dr-xiao-portrait.webp"
 };
 
-export const metadata: Metadata = {
-  title: {
-    absolute: pageSeo.title
-  },
-  description: pageSeo.description,
-  alternates: {
-    canonical: absoluteUrl(pageSeo.path)
-  },
-  openGraph: {
-    title: pageSeo.title,
-    description: pageSeo.description,
-    url: absoluteUrl(pageSeo.path),
-    images: [imageUrl(pageSeo.image)]
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: pageSeo.title,
-    description: pageSeo.description,
-    images: [imageUrl(pageSeo.image)]
-  }
-};
+type PageProps = { searchParams: Promise<{ lang?: string }> };
 
-export default async function FacebookAdsShortLandingPage() {
+export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
+  const zh = (await searchParams).lang === "zh-Hant";
+  const title = zh ? "自然，依然是你｜肖忠業醫師・上海 9D 拉提初步評估" : pageSeo.title;
+  const description = zh ? "了解肖忠業醫師於上海提供的個人化面部、下顎線與頸部年輕化評估，提供國際患者諮詢與行程支援。" : pageSeo.description;
+  const url = absoluteUrl(pageSeo.path + (zh ? "?lang=zh-Hant" : ""));
+  return {
+    title: { absolute: title }, description,
+    alternates: { canonical: url, languages: { en: absoluteUrl(pageSeo.path), "zh-Hant": absoluteUrl(pageSeo.path + "?lang=zh-Hant"), "x-default": absoluteUrl(pageSeo.path) } },
+    openGraph: { title, description, url, locale: zh ? "zh_TW" : "en_US", alternateLocale: zh ? ["en_US"] : ["zh_TW"], images: [imageUrl(pageSeo.image)] },
+    twitter: { card: "summary_large_image", title, description, images: [imageUrl(pageSeo.image)] }
+  };
+}
+
+export default async function FacebookAdsShortLandingPage({ searchParams }: PageProps) {
+  const initialLocale = (await searchParams).lang === "zh-Hant" ? "zh-Hant" : "en";
   const [settings, galleryItems] = await Promise.all([getSiteSettings(), getGalleryItems()]);
 
   return (
@@ -68,11 +62,10 @@ export default async function FacebookAdsShortLandingPage() {
           })
         ]}
       />
-      <AdsLandingPageView
-        variant="facebook"
+      <FacebookLocalizedLanding
+        initialLocale={initialLocale}
         settings={settings}
         galleryItems={galleryItems}
-        facebookReferencePreview
       />
     </>
   );

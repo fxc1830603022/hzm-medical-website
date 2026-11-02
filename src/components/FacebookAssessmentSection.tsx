@@ -1,17 +1,15 @@
 "use client";
 
 import { ArrowRight, Check, CheckCircle2, ChevronDown, LoaderCircle, LockKeyhole, ScanLine } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import {
   facebookAssessmentAgeRanges,
   facebookAssessmentConcerns,
-  facebookAssessmentTimelines,
-  validateFacebookAssessment
+  facebookAssessmentTimelines
 } from "@/lib/facebook-assessment";
 import { assessmentCountries } from "@/lib/assessment-countries";
-import { createAssessmentRequestId } from "@/lib/assessment-request-id";
+import { FacebookAssessmentSessionProvider, useFacebookAssessmentSession } from "./FacebookAssessmentSession";
 import { facebookAdsWhatsAppDisplayNumber } from "@/lib/facebook-ads";
-import { trackFacebookAssessmentSubmit } from "@/lib/tracking";
 import { WeChatBrandIcon } from "./FacebookWeChatContact";
 import { TrackedWhatsAppLink } from "./TrackedWhatsAppLink";
 
@@ -76,74 +74,17 @@ export function FacebookAssessmentSection({ whatsappUrl, wechatId, onOpenWechat 
   );
 }
 
-function FacebookAssessmentForm() {
-  const [concerns, setConcerns] = useState<string[]>([]);
-  const [status, setStatus] = useState<"idle" | "submitting" | "success">("idle");
-  const [error, setError] = useState("");
-  const submittingRef = useRef(false);
-  const submissionRef = useRef({ fingerprint: "", requestId: "" });
+export function FacebookAssessmentForm() {
+  const session = useFacebookAssessmentSession();
+  if (!session) return <FacebookAssessmentSessionProvider><FacebookAssessmentForm /></FacebookAssessmentSessionProvider>;
+  return <FacebookAssessmentFormContent session={session} />;
+}
+
+function FacebookAssessmentFormContent({ session }: { session: NonNullable<ReturnType<typeof useFacebookAssessmentSession>> }) {
+  const { draft, status, error, submit, saveDraft } = session;
+  const concerns = draft.facialConcerns;
   const feedbackRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (error || status === "success") feedbackRef.current?.focus();
-  }, [error, status]);
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (submittingRef.current) return;
-    const form = new FormData(event.currentTarget);
-    const validation = validateFacebookAssessment({
-      name: form.get("name"),
-      countryRegion: form.get("countryRegion"),
-      ageGroup: form.get("ageGroup"),
-      treatmentTimeline: form.get("treatmentTimeline"),
-      whatsapp: form.get("whatsapp"),
-      email: form.get("email"),
-      facialConcerns: concerns,
-      additionalNotes: form.get("additionalNotes"),
-      consent: form.get("consent") === "on"
-    });
-    if (!validation.ok) {
-      setError(validation.error);
-      return;
-    }
-    submittingRef.current = true;
-    setError("");
-    setStatus("submitting");
-    let requestTimeout: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const fingerprint = JSON.stringify(validation.data);
-      if (submissionRef.current.fingerprint !== fingerprint) {
-        submissionRef.current = { fingerprint, requestId: createAssessmentRequestId() };
-      }
-      const controller = new AbortController();
-      requestTimeout = setTimeout(() => controller.abort(), 30000);
-      const response = await fetch("/api/facebook-assessment", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({ ...validation.data, requestId: submissionRef.current.requestId })
-      });
-      const result: unknown = await response.json().catch(() => null);
-      const data = result && typeof result === "object" ? result as Record<string, unknown> : null;
-      if (!response.ok || data?.ok !== true) {
-        throw new Error(typeof data?.error === "string" ? data.error : "We could not save your assessment. Please try again or contact us on WhatsApp.");
-      }
-      setStatus("success");
-      // A tracking failure must never turn a saved assessment into an apparent failed submission.
-      try { trackFacebookAssessmentSubmit(); } catch { /* Storage already succeeded. */ }
-    } catch (issue) {
-      setError(issue instanceof Error && issue.name === "AbortError"
-        ? "We could not confirm your submission in time. Please try again or contact us on WhatsApp."
-        : issue instanceof TypeError
-          ? "Please check your connection and try again, or contact us on WhatsApp."
-          : issue instanceof Error ? issue.message : "Please check your connection and try again.");
-      setStatus("idle");
-    } finally {
-      if (requestTimeout !== undefined) clearTimeout(requestTimeout);
-      submittingRef.current = false;
-    }
-  }
+  useEffect(() => { if (error || status === "success") feedbackRef.current?.focus(); }, [error, status]);
 
   return (
     <div className="rounded-xl border border-white/90 bg-[#FFFEFC] p-5 shadow-[0_14px_60px_rgba(45,44,36,0.045)] sm:p-8 lg:p-9">
@@ -155,7 +96,7 @@ function FacebookAssessmentForm() {
           <p className="mt-6 flex items-center gap-2 text-xs text-[#737A74]"><LockKeyhole className="h-3.5 w-3.5" aria-hidden="true" />Your assessment stays private.</p>
         </div>
       ) : (
-        <form onSubmit={submit} aria-labelledby="facebook-form-heading" aria-busy={status === "submitting"}>
+        <form onSubmit={submit} onChange={saveDraft} aria-labelledby="facebook-form-heading" aria-busy={status === "submitting"}>
           <h3 id="facebook-form-heading" className="font-display text-[28px] leading-tight tracking-[-0.025em] sm:text-[34px]">Request a Private Assessment</h3>
           <div className="mb-6 mt-2 flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs leading-6 text-[#6D746E]">A few details help us understand your needs.</p>
@@ -163,18 +104,18 @@ function FacebookAssessmentForm() {
           </div>
           <fieldset disabled={status === "submitting"} className="min-w-0 space-y-5">
             <div className="grid gap-5 sm:grid-cols-2">
-              <label className={labelClass}>Full Name <RequiredMark /><input name="name" autoComplete="name" maxLength={120} placeholder="Your name" required className={inputClass} /></label>
-              <label className={labelClass}>Country / Region <RequiredMark /><div className="relative"><select name="countryRegion" autoComplete="country-name" defaultValue="" required className={inputClass + " appearance-none pr-9"}><option value="" disabled>Select country</option>{assessmentCountries.map((country) => <option key={country} value={country}>{country}</option>)}</select><ChevronDown className="pointer-events-none absolute right-3 top-[24px] h-4 w-4 text-[#777E77]" aria-hidden="true" /></div></label>
+              <label className={labelClass}>Full Name <RequiredMark /><input name="name" defaultValue={draft.name} autoComplete="name" maxLength={120} placeholder="Your name" required className={inputClass} /></label>
+              <label className={labelClass}>Country / Region <RequiredMark /><div className="relative"><select name="countryRegion" autoComplete="country-name" defaultValue={draft.countryRegion} required className={inputClass + " appearance-none pr-9"}><option value="" disabled>Select country</option>{assessmentCountries.map((country) => <option key={country} value={country}>{country}</option>)}</select><ChevronDown className="pointer-events-none absolute right-3 top-[24px] h-4 w-4 text-[#777E77]" aria-hidden="true" /></div></label>
             </div>
             <div className="grid gap-5 sm:grid-cols-2">
-              <label className={labelClass}>Age Range <RequiredMark /><select name="ageGroup" defaultValue="" required className={inputClass}><option value="" disabled>Select age range</option>{facebookAssessmentAgeRanges.map((age) => <option key={age}>{age}</option>)}</select></label>
-              <label className={labelClass}>Treatment Timeline<select name="treatmentTimeline" defaultValue="Just exploring" className={inputClass}>{facebookAssessmentTimelines.map((timeline) => <option key={timeline}>{timeline}</option>)}</select></label>
+              <label className={labelClass}>Age Range <RequiredMark /><select name="ageGroup" defaultValue={draft.ageGroup} required className={inputClass}><option value="" disabled>Select age range</option>{facebookAssessmentAgeRanges.map((age) => <option key={age}>{age}</option>)}</select></label>
+              <label className={labelClass}>Treatment Timeline<select name="treatmentTimeline" defaultValue={draft.treatmentTimeline} className={inputClass}>{facebookAssessmentTimelines.map((timeline) => <option key={timeline}>{timeline}</option>)}</select></label>
             </div>
             <fieldset className="min-w-0" aria-describedby="facebook-contact-help">
               <legend className={labelClass}>How can we reach you? <RequiredMark /></legend>
               <div className="mt-3 grid gap-4 sm:grid-cols-2">
-                <label className="block min-w-0 text-xs text-[#6D746E]">WhatsApp<input name="whatsapp" type="tel" autoComplete="tel" maxLength={40} placeholder="+ Country code and number" className={inputClass} /></label>
-                <label className="block min-w-0 text-xs text-[#6D746E]">Email<input name="email" type="email" autoComplete="email" maxLength={254} placeholder="you@example.com" className={inputClass} /></label>
+                <label className="block min-w-0 text-xs text-[#6D746E]">WhatsApp<input name="whatsapp" defaultValue={draft.whatsapp} type="tel" autoComplete="tel" maxLength={40} placeholder="+ Country code and number" className={inputClass} /></label>
+                <label className="block min-w-0 text-xs text-[#6D746E]">Email<input name="email" defaultValue={draft.email} type="email" autoComplete="email" maxLength={254} placeholder="you@example.com" className={inputClass} /></label>
               </div>
               <p id="facebook-contact-help" className="mt-2 text-[11px] text-[#777E77]">Please provide WhatsApp or email.</p>
             </fieldset>
@@ -183,7 +124,7 @@ function FacebookAssessmentForm() {
               <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                 {facebookAssessmentConcerns.map((concern) => (
                   <label key={concern} className="relative cursor-pointer">
-                    <input type="checkbox" name="facialConcerns" value={concern} checked={concerns.includes(concern)} onChange={(event) => setConcerns((current) => event.target.checked ? [...current, concern] : current.filter((value) => value !== concern))} className="peer sr-only" />
+                    <input type="checkbox" name="facialConcerns" value={concern} defaultChecked={concerns.includes(concern)} className="peer sr-only" />
                     <span className="flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-[#D5D7D2] bg-white px-2 text-xs text-[#525A54] transition hover:border-[#176B4A] peer-checked:border-[#176B4A] peer-checked:bg-[#EDF4EE] peer-checked:text-[#11583C] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#176B4A]">
                       {concerns.includes(concern) ? <Check className="h-3 w-3" aria-hidden="true" /> : null}{concern}
                     </span>
@@ -191,9 +132,9 @@ function FacebookAssessmentForm() {
                 ))}
               </div>
             </fieldset>
-            <label className={labelClass}>Additional Notes <span className="font-normal text-[#777E77]">(optional)</span><textarea name="additionalNotes" maxLength={2000} rows={3} placeholder="Tell us what matters most to you." className={inputClass + " h-auto min-h-[84px] resize-y py-3"} /></label>
+            <label className={labelClass}>Additional Notes <span className="font-normal text-[#777E77]">(optional)</span><textarea name="additionalNotes" defaultValue={draft.additionalNotes} maxLength={2000} rows={3} placeholder="Tell us what matters most to you." className={inputClass + " h-auto min-h-[84px] resize-y py-3"} /></label>
             <label className="flex cursor-pointer items-start gap-3 text-[11px] leading-5 text-[#606A61]">
-              <input name="consent" type="checkbox" required className="mt-0.5 h-4 w-4 shrink-0 accent-[#176B4A]" />
+              <input name="consent" type="checkbox" defaultChecked={draft.consent} required className="mt-0.5 h-4 w-4 shrink-0 accent-[#176B4A]" />
               I agree to be contacted and understand that online guidance does not replace an in-person consultation.
             </label>
             {error ? <div ref={feedbackRef} role="alert" tabIndex={-1} className="rounded-md border border-[#E2BAB0] bg-[#FFF5F1] px-3 py-2 text-xs leading-5 text-[#8C3525] outline-none">{error}</div> : null}
