@@ -22,6 +22,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defaultSettings, getWhatsAppUrl } from "@/lib/site-data";
+import { facebookAdsWhatsAppNumber } from "@/lib/facebook-ads";
 import type { GalleryItem, SiteSettings } from "@/lib/site-types";
 import { trackAdsLandingEvent } from "@/lib/tracking";
 import { ArrivalSupportVideo } from "./ArrivalSupportVideo";
@@ -106,7 +107,6 @@ const facebookArrivalVideoPoster = "/videos/facebook-arrival-support-v21-poster.
 const facebookHospitalVideoMp4 = "/videos/shengya-hospital-trust.mp4";
 const facebookHospitalVideoWebm = "/videos/shengya-hospital-trust.webm";
 const facebookHospitalVideoPoster = "/images/shengya-hospital-trust-poster.webp";
-const facebookAdsWhatsAppNumber = "+13043567880";
 const googleAdsWhatsAppNumber = "+601121706171";
 const facebookResultImageOverrides = [
   "/images/facebook-ads-result-case-01-20260724.jpg",

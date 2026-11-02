@@ -10,6 +10,7 @@ import {
 } from "@/lib/facebook-assessment";
 import { assessmentCountries } from "@/lib/assessment-countries";
 import { createAssessmentRequestId } from "@/lib/assessment-request-id";
+import { facebookAdsWhatsAppDisplayNumber } from "@/lib/facebook-ads";
 import { trackFacebookAssessmentSubmit } from "@/lib/tracking";
 import { WeChatBrandIcon } from "./FacebookWeChatContact";
 import { TrackedWhatsAppLink } from "./TrackedWhatsAppLink";
@@ -39,7 +40,7 @@ export function FacebookAssessmentSection({ whatsappUrl, wechatId, onOpenWechat 
                 Chat on WhatsApp
                 <ArrowRight className="ml-auto h-5 w-5 shrink-0" aria-hidden="true" />
               </TrackedWhatsAppLink>
-              <p className="mt-2 px-1 text-xs text-[#6D746E] sm:text-sm">+1 304 356 7880</p>
+              <p className="mt-2 px-1 text-xs text-[#6D746E] sm:text-sm">{facebookAdsWhatsAppDisplayNumber}</p>
             </div>
             <div>
               <button type="button" onClick={onOpenWechat} aria-haspopup="dialog" className="flex min-h-14 w-full items-center gap-3 rounded-md border border-[#BABFB7] bg-white/70 px-5 py-3 text-sm font-semibold transition hover:border-[#176B4A] hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#176B4A] sm:text-base">
